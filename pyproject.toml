@@ -1,0 +1,31 @@
+[project]
+name = "deimv2-video-detect"
+version = "0.1.0"
+description = "DEIMv2 video object detection"
+requires-python = ">=3.10"
+dependencies = [
+    "torch==2.5.1",
+    "torchvision==0.20.1",
+    "opencv-python>=4.9",
+    "Pillow>=10.0",
+    "numpy>=1.24",
+    "huggingface-hub>=0.23",
+    "scipy>=1.10",
+    "PyYAML>=6.0",
+    "tensorboard>=2.14",
+    "faster-coco-eval>=1.6.7",
+    "transformers>=4.40",
+    "calflops>=0.2",
+    "lap>=0.4.0",
+    "opencv-python-headless>=4.9",
+    "flask>=3.0.0",
+]
+
+[[tool.uv.index]]
+name = "pytorch-cu124"
+url = "https://download.pytorch.org/whl/cu124"
+explicit = true
+
+[tool.uv.sources]
+torch = { index = "pytorch-cu124" }
+torchvision = { index = "pytorch-cu124" }
