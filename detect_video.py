@@ -478,10 +478,22 @@ def process_video(model, transform, eval_size, device,
                             'start_frame': frame_idx,
                             'class_id': class_id,
                             'class_name': class_name,
-                            'detections': []
+                            'conf_sum': 0.0,
+                            'conf_count': 0,
+                            'max_conf': 0.0,
+                            'best_img_path': None,
+                            'best_img_size': 0,
                         }
 
-                    # 保存检测记录
+                    # 即时比较置信度：更高才保存，否则丢弃
+                    img_path, img_size = img_storage.save_if_better(
+                        frame, bbox, video_name, track_id, frame_idx, confidence
+                    )
+                    if img_path:
+                        track_detections[track_id]['best_img_path'] = img_path
+                        track_detections[track_id]['best_img_size'] = img_size
+
+                    # 保存检测记录到数据库
                     timestamp = frame_idx / fps
                     detection_info = {
                         'track_id': track_id,
@@ -494,25 +506,17 @@ def process_video(model, transform, eval_size, device,
                         'class_name': class_name,
                     }
 
-                    # 尝试保存裁剪图像
-                    try:
-                        img_path, img_size = img_storage.save_crop(
-                            frame, bbox, video_name, track_id, frame_idx, confidence
-                        )
-                        if img_path:
-                            detection_info['image_path'] = img_path
-                            detection_info['image_size'] = img_size
-                    except Exception as e:
-                        print(f"  [警告] 保存图像失败 (track {track_id}): {e}")
-
-                    # 保存到数据库
                     try:
                         db.insert_detection(detection_info)
                     except Exception as e:
                         print(f"  [警告] 插入检测记录失败: {e}")
 
-                    # 记录此检测用于后续处理
-                    track_detections[track_id]['detections'].append(detection_info)
+                    # 更新运行统计
+                    track_detections[track_id]['conf_sum'] += confidence
+                    track_detections[track_id]['conf_count'] += 1
+                    track_detections[track_id]['max_conf'] = max(
+                        track_detections[track_id]['max_conf'], confidence
+                    )
                     track_detections[track_id]['end_frame'] = frame_idx
         else:
             annotated = draw_detections(frame_pil, filtered_labels, filtered_boxes, filtered_scores, 0.0, None)
@@ -531,28 +535,14 @@ def process_video(model, transform, eval_size, device,
     print(f"  -> 保存: {output_path}")
 
     # 视频处理完毕，更新轨迹汇总信息
-    if db is not None and img_storage is not None and tracker is not None:
+    if db is not None and tracker is not None:
         for track_id, track_info in track_detections.items():
-            detections = track_info['detections']
-            if not detections:
+            count = track_info['conf_count']
+            if count == 0:
                 continue
 
-            # 计算轨迹统计
-            confidences = [d['confidence'] for d in detections]
-            avg_confidence = sum(confidences) / len(confidences) if confidences else 0.0
-            max_confidence = max(confidences) if confidences else 0.0
-
-            # 选择最高信心帧
-            best_detection = max(detections, key=lambda d: d['confidence'])
-            best_img_path = best_detection.get('image_path')
-
-            # 清理非最佳图像
-            if img_storage is not None:
-                deleted = img_storage.cleanup_track_images(
-                    video_name, track_id, keep_best_only=True
-                )
-                if deleted > 0:
-                    print(f"  清理轨迹 {track_id} 的 {deleted} 张非最佳图像")
+            avg_confidence = track_info['conf_sum'] / count
+            max_confidence = track_info['max_conf']
 
             # 插入或更新轨迹汇总
             track_summary = {
@@ -562,14 +552,14 @@ def process_video(model, transform, eval_size, device,
                 'class_name': track_info['class_name'],
                 'start_frame': track_info['start_frame'],
                 'end_frame': track_info.get('end_frame', frame_idx - 1),
-                'total_frames': len(detections),
-                'duration_sec': len(detections) / fps,
+                'total_frames': count,
+                'duration_sec': count / fps,
                 'avg_confidence': avg_confidence,
                 'max_confidence': max_confidence,
                 'start_timestamp': track_info['start_frame'] / fps,
                 'end_timestamp': track_info.get('end_frame', frame_idx - 1) / fps,
-                'image_path': best_img_path,
-                'image_size': best_detection.get('image_size', 0)
+                'image_path': track_info['best_img_path'],
+                'image_size': track_info['best_img_size'],
             }
 
             try:

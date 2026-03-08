@@ -29,7 +29,7 @@ class DetectionDatabase:
             os.remove(db_path)
 
         # 创建连接
-        self.conn = sqlite3.connect(db_path)
+        self.conn = sqlite3.connect(db_path, check_same_thread=False)
         self.conn.row_factory = sqlite3.Row  # 返回行为字典
         self.init_schema()
 
@@ -194,7 +194,7 @@ class DetectionDatabase:
             detection_id
         """
         cursor = self.conn.cursor()
-        x1, y1, x2, y2 = detection_info.get('bbox', (0, 0, 0, 0))
+        x1, y1, x2, y2 = [float(v) for v in detection_info.get('bbox', (0, 0, 0, 0))]
 
         cursor.execute("""
             INSERT INTO detections (
@@ -204,14 +204,14 @@ class DetectionDatabase:
                 image_path, image_size
             ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         """, (
-            detection_info['track_id'],
-            detection_info['video_name'],
-            detection_info['frame_id'],
-            detection_info.get('timestamp'),
+            int(detection_info['track_id']),
+            str(detection_info['video_name']),
+            int(detection_info['frame_id']),
+            float(detection_info['timestamp']) if detection_info.get('timestamp') is not None else None,
             x1, y1, x2, y2,
-            detection_info['confidence'],
-            detection_info['class_id'],
-            detection_info['class_name'],
+            float(detection_info['confidence']),
+            int(detection_info['class_id']),
+            str(detection_info['class_name']),
             detection_info.get('image_path'),
             detection_info.get('image_size')
         ))

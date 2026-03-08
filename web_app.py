@@ -20,8 +20,8 @@ if __name__ == "__main__":
     app = create_app()
 
     # Get configuration from environment or use defaults
-    host = os.getenv("FLASK_HOST", "127.0.0.1")
-    port = int(os.getenv("FLASK_PORT", "5000"))
+    host = os.getenv("FLASK_HOST", "0.0.0.0")
+    port = int(os.getenv("FLASK_PORT", "15000"))
     debug = os.getenv("FLASK_ENV", "development") == "development"
 
     print(f"\n[DEIMv2 Web] Starting server on {host}:{port}")

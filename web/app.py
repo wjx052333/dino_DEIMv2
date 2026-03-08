@@ -11,11 +11,12 @@ from .routes import api_bp
 def create_app(config=None):
     """Flask application factory"""
 
+    _root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     app = Flask(
         __name__,
-        static_folder="static",
+        static_folder=os.path.join(_root, "static"),
         static_url_path="/static",
-        template_folder="templates"
+        template_folder=os.path.join(_root, "templates"),
     )
 
     # Load configuration

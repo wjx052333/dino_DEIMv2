@@ -5,6 +5,7 @@ REST API routes for detection results
 import os
 import csv
 import io
+import struct
 from flask import Blueprint, request, jsonify, send_file, current_app
 from ..models import TrackRepository
 from db_manager import DetectionDatabase
@@ -14,6 +15,25 @@ api_bp = Blueprint("api", __name__, url_prefix="/api")
 # Global database connection (initialized on first request)
 _db_manager = None
 _repository = None
+
+
+def _clean(row: dict) -> dict:
+    """Convert non-JSON-serializable values (e.g. bytes BLOBs) in a DB row."""
+    out = {}
+    for k, v in row.items():
+        if isinstance(v, bytes):
+            # Try to unpack as little-endian float64 or int64 (numpy storage format)
+            try:
+                if len(v) == 8:
+                    v = struct.unpack('<d', v)[0]
+                elif len(v) == 4:
+                    v = struct.unpack('<f', v)[0]
+                else:
+                    v = v.decode('utf-8', errors='replace')
+            except Exception:
+                v = v.decode('utf-8', errors='replace')
+        out[k] = v
+    return out
 
 
 def get_db():
@@ -163,8 +183,8 @@ def get_track_detail(track_id):
     }
 
     return {
-        "track": dict(track),
-        "detections": [dict(d) for d in detections],
+        "track": _clean(dict(track)),
+        "detections": [_clean(dict(d)) for d in detections],
         "summary": summary,
     }
 
@@ -188,7 +208,7 @@ def serve_image(image_path):
     return send_file(
         full_path,
         mimetype="image/jpeg",
-        cache_timeout=86400,  # 24 hours
+        max_age=86400,  # 24 hours
     )
 
 
@@ -217,8 +237,20 @@ def get_statistics():
             "classes": classes,
         })
 
+    # Build class distribution across all videos
+    all_classes = {}
+    for v in per_video_stats:
+        for cls in v.get("classes", []):
+            all_classes[cls] = all_classes.get(cls, 0) + v.get("track_count", 0)
+
     return {
-        "global": global_stats,
+        "statistics": {
+            "total_videos": len(per_video_stats),
+            "total_tracks": global_stats.get("track_count", 0),
+            "total_detections": global_stats.get("detection_count", 0),
+            "avg_confidence": global_stats.get("avg_confidence", 0),
+            "classes": all_classes,
+        },
         "per_video": per_video_stats,
     }
 
