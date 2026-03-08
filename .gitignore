@@ -33,3 +33,7 @@ uv.lock
 # Temporary
 *.tmp
 *.log
+
+DEIMv2
+nanobot
+data

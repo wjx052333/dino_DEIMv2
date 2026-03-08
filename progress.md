@@ -45,7 +45,20 @@ uv run python detect_video.py -s n -t person -i data/atrium_video.avi -o output/
 uv run python detect_video.py -s m -t person,car -i data/ -o output/ --track --db-mode append --jpeg-quality 60
 ```
 
-## 下一步：Phase 3 - Web 查看界面
+## Session 7: Nanobot 扩展方案调研（2026-03-08）
+
+### 完成内容
+- ✅ 调研 nanobot 架构（~4000 行，10+ channel，MCP 集成，Skill/Heartbeat/Cron）
+- ✅ 梳理 DEIMv2 现有资产（SQLite DB + 图像文件 + Flask API）
+- ✅ 提出 5 种扩展方案（A: MCP Server / B: 原生 Tool / C: Skill+API / D: 事件推送 / E: Heartbeat）
+- ✅ 更新 findings.md（方案对比矩阵）、task_plan.md（新 Phase 草案）
+
+### 待决策
+- ❓ 选择哪种方案或组合（推荐 A+D）
+- ❓ 是否需要实时告警功能（决定是否实现方案 D）
+- ❓ MCP Server 工具粒度（几个工具，哪些字段）
+
+
 1. 创建 Flask 后端应用
 2. 实现 REST API 接口
 3. 创建 HTML 前端界面

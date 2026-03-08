@@ -60,7 +60,48 @@
 - CLI 工具（可选，后续）
 - Web 界面为主要交互方式
 
-## Timeline Estimate
+---
+
+# Task Plan: Nanobot × DEIMv2 集成扩展
+
+## Goal
+让 nanobot 能对 DEIMv2 视频检测结果进行二次利用，包括：
+- **信息检索**：查询轨迹、按类别/时间/置信度搜索
+- **图像访问**：获取最佳帧图像传给 LLM 分析
+- **实时告警**：检测到特定目标时主动推送
+- **统计分析**：生成检测摘要报告
+
+## 方案决策（待定）
+
+> ❓ 选择以下哪种或哪种组合方案？
+
+| 方案 | 描述 | 工作量 | 适合场景 |
+|------|------|--------|----------|
+| **A: MCP Server** | fastmcp 封装 DB，nanobot 通过 stdio 连接 | 中 | 查询 + 图像 |
+| **B: 原生 Tool** | 继承 Tool 基类，直接调用 db_manager | 中 | 高性能查询 |
+| **C: Skill+API** | SKILL.md 教 nanobot 用 web_fetch 调 :15000 | 极小 | 零代码快速验证 |
+| **D: 事件推送** | 检测循环中 HTTP POST 到 nanobot channel | 小 | 实时告警 |
+| **E: Heartbeat** | HEARTBEAT.md 定时分析 | 极小 | 定期摘要 |
+| **A+D 组合** | MCP 查询 + 事件推送告警 | 中 | 完整方案 |
+
+## Phases（草案，待方案确认后细化）
+
+### Phase N: MCP Server 实现（如选方案 A）
+- [ ] 安装 `fastmcp` 依赖
+- [ ] 创建 `deimv2_mcp.py`：封装 db_manager 的 5-6 个工具
+- [ ] 在 nanobot `config.json` 注册 stdio MCP server
+- [ ] 测试查询工具和图像返回
+
+### Phase N+1: 事件推送（如选方案 D）
+- [ ] 在 `detect_video.py` 添加告警触发逻辑
+- [ ] 实现 HTTP 推送到 nanobot 消息接口
+- [ ] 配置告警阈值和目标类别
+
+### Phase N+2: Skill 文档（补充）
+- [ ] 创建 `SKILL.md` 说明检测数据查询能力
+- [ ] 写使用示例 prompt
+
+
 
 - Phase 1: ✅ 完成（设计讨论）
 - Phase 2: 3-4 小时（实现编码）

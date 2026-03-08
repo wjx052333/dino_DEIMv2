@@ -320,6 +320,131 @@ def get_track_detail(track_id):
 
 ---
 
+## 10. Nanobot 架构调研（2026-03-08）
+
+### Nanobot 核心架构
+
+```
+Channel (Telegram/Discord/飞书...)
+  → InboundMessage → MessageBus → AgentLoop → Tools → LLM
+  ← OutboundMessage ← MessageBus ← Response ← ToolCalls
+```
+
+**关键扩展点：**
+
+| 扩展方式 | 入口 | 描述 |
+|----------|------|------|
+| MCP Server | `config.json → tools.mcpServers` | 独立进程，stdio/HTTP |
+| 原生 Tool | `nanobot/agent/tools/` | 继承 `Tool` 基类 |
+| Skill | `~/.nanobot/workspace/skills/` | `SKILL.md` 文件 |
+| Heartbeat | `HEARTBEAT.md` | 定时任务触发 |
+| Cron | `cron` tool | `at/every/cron` 调度 |
+
+**现有 DEIMv2 资产（可复用）：**
+- SQLite DB：`output/detections.db`（tracks + detections）
+- 图像文件：`output/video_detections/{video}/{track_id}/best.jpg`
+- Flask REST API：8 个端点（已运行在 :15000）
+
+---
+
+## 11. Nanobot 扩展方案对比
+
+### 方案 A：MCP Server（⭐⭐⭐⭐⭐ 推荐）
+
+**思路**：封装 DEIMv2 DB 为标准 MCP Server，nanobot 以 stdio 连接。
+
+```
+detect_video.py → SQLite DB ← MCP Server (deimv2_mcp.py)
+                                      ↑
+nanobot → mcp_deimv2_query_tracks / search_by_class / get_image
+```
+
+工具示例：
+- `query_tracks(video_name, class_name, min_confidence)` → 返回轨迹列表
+- `get_track_image(track_id, video_name)` → 返回 base64 图像
+- `get_statistics()` → 统计摘要
+- `search_detections(time_range, class_name)` → 时间段查询
+
+**工作量**：中，~200 行（基于 `fastmcp` 库）
+
+**优点**：MCP 标准协议，可接入任何 MCP 客户端；完全解耦；支持图像传输
+
+**缺点**：需要额外的 mcp 依赖；图像 base64 编码有体积限制
+
+---
+
+### 方案 B：Nanobot 原生 Tool 插件（⭐⭐⭐⭐）
+
+**思路**：继承 `Tool` 基类，直接调用 `db_manager.py`，注册到 ToolRegistry。
+
+**工作量**：小，~150 行（但与 nanobot 源码耦合）
+
+**优点**：最快执行路径，无额外进程
+
+**缺点**：高耦合，不可复用
+
+---
+
+### 方案 C：Skill + 现有 REST API（⭐⭐⭐ 零代码）
+
+**思路**：写一个 `SKILL.md`，教 nanobot 通过 `web_fetch` 调用 :15000 的 Flask API。
+
+**工作量**：极小，~50 行 Markdown
+
+**优点**：零代码，复用现有 API，最快实现
+
+**缺点**：依赖 Flask 服务运行；图像需要 URL 访问；LLM 理解 API 可能不稳定
+
+---
+
+### 方案 D：事件推送（实时告警）（⭐⭐⭐）
+
+**思路**：检测循环中满足条件时，主动推消息给 nanobot（via channel API 或 webhook）。
+
+```python
+# detect_video.py 中
+if class_name == "person" and confidence > 0.9:
+    requests.post(nanobot_webhook, json={"alert": "high-confidence person detected"})
+```
+
+**工作量**：小，~50 行
+
+**优点**：真正实时推送，无需轮询
+
+**缺点**：单向，nanobot 无法主动查询历史；需 nanobot 保持运行
+
+---
+
+### 方案 E：Heartbeat 定期分析（⭐⭐ 最轻量）
+
+**思路**：用 nanobot heartbeat，每 N 分钟自动读 SQLite，生成摘要推送到聊天。
+
+**工作量**：极小，写 `HEARTBEAT.md` + 配置
+
+**优点**：利用现有机制，无需新代码
+
+**缺点**：非实时（批量），无法交互查询
+
+---
+
+### 方案对比矩阵
+
+| 维度 | A: MCP | B: 原生 Tool | C: Skill+API | D: 事件推送 | E: Heartbeat |
+|------|:---:|:---:|:---:|:---:|:---:|
+| 实现工作量 | 中 | 中 | 极小 | 小 | 极小 |
+| 实时性 | 查询 | 查询 | 查询 | ✅ 实时 | 定时 |
+| 交互查询 | ✅ | ✅ | ✅ | ❌ | ❌ |
+| 图像传输给 LLM | ✅ base64 | ✅ | ❌ 需URL | ✅ | 有限 |
+| 标准化/可复用 | ✅ MCP 标准 | ❌ | ✅ | ❌ | ❌ |
+| 额外依赖 | fastmcp | 无 | Flask 服务 | 无 | 无 |
+| 与 nanobot 耦合 | 无 | 高 | 无 | 低 | 无 |
+
+**推荐组合：A + D**
+- MCP Server：交互查询（"找所有出现的人"、"track 99 图像"）
+- 事件推送：实时告警（检测到特定目标时主动通知）
+
+---
+
 ## 9. 实现优先级
 
 | 优先级 | 功能 | 必要性 |
